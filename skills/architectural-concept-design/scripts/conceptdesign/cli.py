@@ -108,11 +108,11 @@ def cmd_quantities(args):
         return 2
     waste = _waste(args.waste)
     if args.format == "csv":
-        print(quantities.csv(model, waste), end="")
+        print(quantities.csv(model, waste, args.units), end="")
     elif args.format == "json":
-        print(json.dumps(quantities.rows(model, waste), indent=2, ensure_ascii=False))
+        print(json.dumps(quantities.rows(model, waste, args.units), indent=2, ensure_ascii=False))
     else:
-        print(quantities.markdown(model, waste), end="")
+        print(quantities.markdown(model, waste, args.units), end="")
     return 0
 
 
@@ -149,8 +149,8 @@ def cmd_build(args):
     (out / "area-schedule.csv").write_text(areas.csv(model), encoding="utf-8")
     report["outputs"]["area_schedule"] = str(out / "area-schedule.md")
     waste = _waste(args.waste)
-    (out / "quantities.md").write_text(quantities.markdown(model, waste), encoding="utf-8")
-    (out / "quantities.csv").write_text(quantities.csv(model, waste), encoding="utf-8")
+    (out / "quantities.md").write_text(quantities.markdown(model, waste, args.units), encoding="utf-8")
+    (out / "quantities.csv").write_text(quantities.csv(model, waste, args.units), encoding="utf-8")
     report["outputs"]["quantities"] = str(out / "quantities.csv")
     report["built_area"] = {lv.id: round(lv.built_area, 2) for lv in model.levels}
     (out / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -255,6 +255,8 @@ def build_parser():
     s.add_argument("--skip-model", action="store_true")
     s.add_argument("--strict", action="store_true", help="treat warnings as errors")
     s.add_argument("--waste", nargs="+", metavar="NAME=FRACTION", help="override take-off waste factors")
+    s.add_argument("--units", choices=("metric", "imperial"),
+                   help="take-off units: metric (m, m2) or imperial (LF, SF); default from the design file")
     s.set_defaults(func=cmd_build)
     s = sub.add_parser("schedule", help="print the area schedule")
     s.add_argument("design")
@@ -265,6 +267,8 @@ def build_parser():
     s.add_argument("--format", choices=("md", "csv", "json"), default="md")
     s.add_argument("--waste", nargs="+", metavar="NAME=FRACTION",
                    help="override waste factors, e.g. drywall=0.15 flooring_tile=0.1")
+    s.add_argument("--units", choices=("metric", "imperial"),
+                   help="metric (m, m2) or imperial (LF, SF); default from the design file's quantities.units")
     s.set_defaults(func=cmd_quantities)
     s = sub.add_parser("import", help="read an existing DXF or vector PDF floor plan into a design model")
     s.add_argument("plan", help="the floor plan: a .dxf file, or a vector .pdf exported from CAD")

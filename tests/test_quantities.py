@@ -180,3 +180,28 @@ def test_take_off_of_an_imported_dxf_plan(tmp_path):
     lv = model.levels[0]
     _wall, ceiling = q.drywall(model, lv)
     assert sum(q.flooring(lv).values()) == pytest.approx(ceiling)        # one storey, no stairs
+
+
+def test_imperial_take_off_in_lf_and_sf():
+    model = load(TEMPLATE)
+    metric, imperial = q.rows(model), q.rows(model, units="imperial")
+    ext_m, ext_ft = find(metric, "Exterior wall length"), find(imperial, "Exterior wall length")
+    assert ext_ft["unit"] == "LF" and ext_ft["quantity"] == pytest.approx(ext_m["quantity"] / 0.3048, abs=0.01)
+    ceil_m, ceil_ft = find(metric, "Ceiling board"), find(imperial, "Ceiling board")
+    assert ceil_ft["unit"] == "SF" and ceil_ft["quantity"] == pytest.approx(ceil_m["quantity"] / 0.3048 ** 2, abs=0.01)
+    assert find(imperial, "Boards 4 x 8 ft")["unit"] == "sheets"
+    assert find(imperial, "Door 2'-11\" x 6'-11\" (exterior)")["quantity"] == 1     # 0.90 x 2.10 m
+    assert not any(r["unit"] in ("m", "m2") for r in imperial)
+
+
+def test_units_come_from_the_design_and_are_validated(template):
+    template["quantities"] = {"units": "imperial"}
+    assert find(q.rows(parse(template)), "Ceiling board")["unit"] == "SF"
+    template["quantities"] = {"units": "furlongs"}
+    with pytest.raises(ModelError):
+        parse(template)
+
+
+def test_ft_in():
+    assert q.ft_in(0.9144) == "3'-0\""
+    assert q.ft_in(2.032) == "6'-8\""

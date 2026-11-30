@@ -118,6 +118,7 @@ def read(path, page=1, scale=None, rules=None, window=None, wall_width=None):
     k = PT * ratio
     height = pg.rect.height
     dr = Drawing(source=path.name, units="pt", scale=k, notes=notes, glazing_from_other=True)
+    dr.imperial = bool(re.search(r"[\"”']", str(scale))) if scale else bool(IMPERIAL.search(text))
 
     def P(p):
         return (p[0] * k, (height - p[1]) * k)

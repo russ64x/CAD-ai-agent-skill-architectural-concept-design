@@ -48,4 +48,5 @@ class Drawing:
     scale: float = 1.0                            # source units -> metres
     notes: list = field(default_factory=list)      # what the reader assumed or skipped
     layers: dict = field(default_factory=dict)     # layer name -> role, for the report
+    imperial: bool = False                         # drawn in feet and inches: take-offs default to LF / SF
     glazing_from_other: bool = False               # sources without layers: thin lines along a gap are glazing

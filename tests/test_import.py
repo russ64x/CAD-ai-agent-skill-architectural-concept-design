@@ -204,3 +204,12 @@ def test_door_swing_drawn_as_straight_lines():
     assert _polyline_arcs(dr) == 1
     assert abs(dr.arcs[0].radius - 0.9) < 0.01
     assert dr.segments == [(5.0, 0.0, 5.2, 0.0, "other")]
+
+
+def test_imperial_plan_defaults_to_imperial_take_off(tmp_path):
+    plan = make_plan_pdf(tmp_path / "plan.pdf", scale=48, title_scale="SCALE: 1/4\" = 1'-0\"")
+    design, _ = import_plan(plan)
+    assert design["quantities"] == {"units": "imperial"}
+    assert all(op["head"] == 2.032 for op in design["levels"][0]["openings"] if op["type"] == "door")
+    metric, _ = import_plan(make_plan(tmp_path / "plan.dxf"))
+    assert "quantities" not in metric

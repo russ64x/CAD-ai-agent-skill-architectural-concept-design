@@ -35,7 +35,7 @@ python scripts/concept.py init <project>                   # design.json, brief.
 python scripts/concept.py check <project>/design.json      # validate + design rules; exit 1 on errors
 python scripts/concept.py build <project>/design.json --renders
 python scripts/concept.py schedule <project>/design.json   # area schedule as a Markdown table
-python scripts/concept.py quantities <project>/design.json # material take-off with waste factors
+python scripts/concept.py quantities <project>/design.json # material take-off with waste factors (--units imperial for LF/SF)
 python scripts/concept.py import plan.dxf --out <project>/design.json   # read an existing DXF or PDF plan
 ```
 
