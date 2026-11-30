@@ -3,7 +3,7 @@ import json
 
 import pytest
 from conftest import EXAMPLE, ROOT, SKILL, TEMPLATE
-from plan_fixtures import DOORS, SLIDING, WINDOWS, make_plan
+from plan_fixtures import DOORS, SLIDING, WINDOWS, make_plan, make_plan_pdf
 
 from conceptdesign import cli, rules
 from conceptdesign.importer import import_plan
@@ -88,10 +88,73 @@ def test_cli_writes_the_design_and_the_report(tmp_path, capsys):
     assert [lv["id"] for lv in design["levels"]] == ["G", "F1"]
 
 
-def test_pdf_and_dwg_get_a_clear_message(tmp_path):
-    for name in ("plan.pdf", "plan.dwg"):
-        with pytest.raises(ValueError):
-            import_plan(tmp_path / name)
+def test_dwg_gets_a_clear_message(tmp_path):
+    with pytest.raises(ValueError, match="DXF"):
+        import_plan(tmp_path / "plan.dwg")
+
+
+# ------------------------------------------------------------------------------------- PDF
+def test_vector_pdf_without_layers(tmp_path):
+    design, report = import_plan(make_plan_pdf(tmp_path / "plan.pdf"))
+    level = design["levels"][0]
+    assert any("1:50, read from the page text" in n for n in report.notes)
+    assert design["building"]["exterior_wall"] == 0.25
+    assert report.counts["footprint_m2"] == 84.0
+    # without layers a sliding door looks like glazing: it comes back as a window
+    expected = sorted([("door", list(r), h, o) for r, h, o in DOORS]
+                      + [("window", list(r), None, None) for r in WINDOWS + SLIDING])
+    assert _openings(level) == expected
+    names = {r["name"]: r["use"] for r in level["rooms"]}
+    assert names["Living Room"] == "living" and names["Kitchen / Dining"] == "kitchen"
+    assert "Bedroom 1" in names and "Bath" in names
+    assert not [f for f in rules.run(parse(design)) if f.severity == "error"]
+
+
+def test_pdf_with_an_architects_scale(tmp_path):
+    plan = make_plan_pdf(tmp_path / "plan.pdf", scale=48, title_scale="SCALE: 1/4\" = 1'-0\"")
+    design, report = import_plan(plan)
+    assert any("1:48" in n for n in report.notes)
+    assert report.counts["footprint_m2"] == 84.0
+
+
+def test_pdf_without_a_scale_asks_for_one(tmp_path):
+    plan = make_plan_pdf(tmp_path / "plan.pdf", with_text=False)
+    with pytest.raises(ValueError, match="--scale"):
+        import_plan(plan)
+    design, report = import_plan(plan, scale="1:50")
+    assert report.counts["doors"] == 5 and report.counts["named_rooms"] == 0
+
+
+def test_the_engines_own_pdf_sheet(tmp_path):
+    """The engine's plan sheets keep their CAD layers in the PDF, so roles come from those."""
+    out = tmp_path / "out"
+    assert cli.main(["build", str(TEMPLATE), "--out", str(out), "--skip-model"]) == 0
+    sheet = out / "drawings" / "pdf" / "A-101_ground-floor-plan.pdf"
+    design, report = import_plan(sheet, scale="1:50")
+    source = json.loads(TEMPLATE.read_text(encoding="utf-8"))["levels"][0]
+    level = design["levels"][0]
+    assert abs(report.counts["footprint_m2"] - 8.4 * 6.0) < 0.3
+    assert [o[0] for o in _openings(level)] == [o[0] for o in _openings(source)]
+    for got, want in zip(_openings(level), _openings(source)):
+        assert all(abs(a - b) <= 0.02 for a, b in zip(got[1], want[1])), (got, want)
+
+
+def test_scanned_pdf_is_refused(tmp_path):
+    import pymupdf
+    doc = pymupdf.open()
+    page = doc.new_page()
+    pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 20, 20), False)
+    page.insert_image(page.rect, pixmap=pix)
+    doc.save(tmp_path / "scan.pdf")
+    with pytest.raises(ValueError, match="scanned"):
+        import_plan(tmp_path / "scan.pdf")
+
+
+@pytest.mark.parametrize("text,ratio", [("1:100", 100), ("1/50", 50), ("200", 200),
+                                        ("1/4\"=1'-0\"", 48), ("1/8\" = 1'-0\"", 96), ("3/16\"=1'", 64)])
+def test_scales(text, ratio):
+    from conceptdesign.importer.pdf_reader import parse_scale
+    assert parse_scale(text) == ratio
 
 
 @pytest.mark.parametrize("text,name,use", [

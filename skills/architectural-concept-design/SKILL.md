@@ -35,7 +35,7 @@ python scripts/concept.py init <project>                   # design.json, brief.
 python scripts/concept.py check <project>/design.json      # validate + design rules; exit 1 on errors
 python scripts/concept.py build <project>/design.json --renders
 python scripts/concept.py schedule <project>/design.json   # area schedule as a Markdown table
-python scripts/concept.py import plan.dxf --out <project>/design.json   # read an existing DXF plan
+python scripts/concept.py import plan.dxf --out <project>/design.json   # read an existing DXF or PDF plan
 ```
 
 Run the scripts; there is no need to read their source. `check --json` gives machine-readable
@@ -142,7 +142,8 @@ unless they want a redesign.
 When the user brings a floor plan drawn elsewhere and wants it checked, measured or rendered,
 import it instead of redrawing it. Read [references/importing.md](references/importing.md) first.
 
-1. Run `import` on the DXF. For a PDF or DWG, ask for a DXF export.
+1. Run `import` on the DXF, or on a vector PDF exported from CAD. Prefer a DXF when the user
+   has one. For a DWG or a scanned PDF, ask for a DXF or a CAD-exported PDF.
 2. Read every printed note and check, then fix what the plan could not say: window sills and
    heads, level height, the entrance, unnamed spaces, and stairs once all levels are imported.
 3. Run `check`, and report the findings as review comments on their plan. Do not redesign it

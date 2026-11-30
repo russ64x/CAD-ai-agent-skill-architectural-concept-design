@@ -1,5 +1,6 @@
 """Import an existing floor plan into a design model, so the rule checks and the drawing set run
-on it. DXF is read now; the Drawing in drawing.py is the hand-over point a PDF reader will use.
+on it. DXF and vector PDF readers both produce the neutral Drawing in drawing.py, and one
+recogniser turns that into a level.
 """
 from __future__ import annotations
 
@@ -12,26 +13,28 @@ from .recognise import Options, recognise
 __all__ = ["Drawing", "Options", "import_plan", "read_source", "dumps"]
 
 
-def read_source(path, units=None, rules=None, window=None):
+def read_source(path, units=None, rules=None, window=None, page=1, scale=None, wall_width=None):
     path = Path(path)
     suffix = path.suffix.lower()
     if suffix == ".dxf":
         from . import dxf_reader
         return dxf_reader.read(path, units=units, rules=rules, window=window)
     if suffix == ".pdf":
-        raise ValueError("PDF plans are not read yet. Export the plan to DXF from your CAD program, or see "
-                         "references/importing.md for the planned PDF path")
+        from . import pdf_reader
+        return pdf_reader.read(path, page=page, scale=scale, rules=rules, window=window, wall_width=wall_width)
     if suffix == ".dwg":
         raise ValueError("DWG is a closed format: save the plan as DXF from your CAD program "
                          "(or convert it with the free ODA File Converter), then import the DXF")
-    raise ValueError(f"cannot import {path.suffix or 'this'} files: give a .dxf floor plan")
+    raise ValueError(f"cannot import {path.suffix or 'this'} files: give a .dxf or vector .pdf floor plan")
 
 
 def import_plan(path, *, title=None, level_id="G", level_name="Ground floor", elevation=0.0, height=3.0,
-                units=None, rules=None, window=None, options=None, base=None):
+                units=None, rules=None, window=None, options=None, base=None, page=1, scale=None,
+                wall_width=None):
     """Read a plan and return (design dict, report). With `base`, a design dict, the plan is
     added to it as a new level on top instead of starting a new model."""
-    drawing = read_source(path, units=units, rules=rules, window=window)
+    drawing = read_source(path, units=units, rules=rules, window=window, page=page, scale=scale,
+                          wall_width=wall_width)
     level, building, report = recognise(drawing, options or Options(), level_id=level_id)
     level.update({"id": level_id, "name": level_name, "elevation": elevation, "height": height})
     if base is None:

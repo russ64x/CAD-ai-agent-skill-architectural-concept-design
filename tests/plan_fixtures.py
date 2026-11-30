@@ -91,3 +91,67 @@ def make_plan(path, units_code=4, k=1000.0):
     dim.render()
     doc.saveas(path)
     return path
+
+
+def make_plan_pdf(path, scale=50, title_scale="SCALE 1:50", with_text=True):
+    """The same plan as a vector PDF without layers, the way a CAD program plots it: walls in a
+    heavy pen, doors as a thin leaf and a Bezier quarter arc, glazing in thin lines, room names
+    and a title block as real text, and dimensions and furniture that must not be read as walls."""
+    import pymupdf
+
+    k = 1000.0 / scale / 0.3528                     # points per metre on paper
+    ox, oy = 60.0, 500.0                            # plan origin on the page, y down
+    doc = pymupdf.open()
+    page = doc.new_page(width=1190, height=842)     # A3 landscape
+    sh = page.new_shape()
+
+    def P(x, y):
+        return pymupdf.Point(ox + x * k, oy - y * k)
+
+    ext = [w for w, _ in g.exterior_walls(FOOTPRINT, T)]
+    cuts = [d[0] for d in DOORS] + WINDOWS + SLIDING
+    pieces = [p for w in ext + PARTITIONS for p in g.split_rect(w, cuts)]
+    for side, fixed, a, b in g.outline_edges(pieces):
+        if side in ("N", "S"):
+            sh.draw_line(P(a, fixed), P(b, fixed))
+        else:
+            sh.draw_line(P(fixed, a), P(fixed, b))
+    sh.finish(color=(0, 0, 0), width=1.4)
+    c = 0.5523
+    for rect, hinge, opens in DOORS:
+        x0, y0, x1, y1 = rect
+        w = g.length(rect)
+        if g.is_horizontal(rect):
+            hx, hy = (x1 if hinge == "E" else x0), (y1 if opens == "N" else y0)
+            ux, vy = (-1 if hinge == "E" else 1, 0), (0, 1 if opens == "N" else -1)
+        else:
+            hx, hy = (x0 if opens == "W" else x1), (y1 if hinge == "N" else y0)
+            ux, vy = (0, -1 if hinge == "N" else 1), (-1 if opens == "W" else 1, 0)
+        closed = (hx + ux[0] * w, hy + ux[1] * w)
+        leaf = (hx + vy[0] * w, hy + vy[1] * w)
+        sh.draw_line(P(hx, hy), P(*leaf))
+        sh.draw_bezier(P(*closed), P(closed[0] + vy[0] * w * c, closed[1] + vy[1] * w * c),
+                       P(leaf[0] + ux[0] * w * c, leaf[1] + ux[1] * w * c), P(*leaf))
+    for x0, y0, x1, y1 in WINDOWS:
+        ym = (y0 + y1) / 2
+        for y in (y0, ym, y1):
+            sh.draw_line(P(x0, y), P(x1, y))
+    for x0, y0, x1, y1 in SLIDING:
+        xm = (x0 + x1) / 2
+        sh.draw_line(P(xm - 0.03, y0), P(xm - 0.03, y0 + 1.1))
+        sh.draw_line(P(xm + 0.03, y1 - 1.1), P(xm + 0.03, y1))
+    sh.draw_rect(pymupdf.Rect(P(6.0, 3.4), P(7.8, 2.5)))                        # a sofa
+    sh.draw_line(P(0, -1.0), P(12.0, -1.0))                                      # a dimension line
+    sh.draw_rect(pymupdf.Rect(20, 20, 1170, 822))                                # the sheet border
+    sh.finish(color=(0, 0, 0), width=0.35)
+    sh.commit()
+    if with_text:
+        for name, (x, y) in ROOMS:
+            p = P(x, y)
+            page.insert_text(pymupdf.Point(p.x - 30, p.y), name, fontsize=8)
+            page.insert_text(pymupdf.Point(p.x - 30, p.y + 10), "12.3 m2", fontsize=7)
+        page.insert_text(pymupdf.Point(900, 780), "GROUND FLOOR PLAN", fontsize=12)
+        page.insert_text(pymupdf.Point(900, 800), title_scale, fontsize=10)
+        page.insert_text(pymupdf.Point(ox + 5.5 * k, oy + 1.0 * k + 12), "12000", fontsize=7)
+    doc.save(path)
+    return path

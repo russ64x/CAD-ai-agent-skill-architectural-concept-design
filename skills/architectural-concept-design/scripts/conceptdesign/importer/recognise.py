@@ -376,7 +376,8 @@ def _classify(gaps, dr, walls, o):
             else:
                 op["hinge"] = "N" if at_end else "S"
                 op["opens"] = "E" if mx > (gap[0] + gap[2]) / 2 else "W"
-        elif _inside_any(gap, mids("window", hz), 0.05) or thin:
+        elif _inside_any(gap, mids("window", hz), 0.05) or thin or \
+                (dr.glazing_from_other and _inside_any(gap, mids("other", hz), 0.0)):
             op["type"] = "window"
             glazing.update(thin)
         elif _inside_any(gap, mids("door", hz), 0.05):
@@ -707,7 +708,7 @@ def recognise(dr, o=None, level_id="G"):
         kinds[op["type"]] += 1
     rep.counts = {"exterior_wall": t, "footprint_m2": round(g.union_area(foot), 2), "partitions": len(parts),
                   "doors": kinds["door"], "sliding": kinds["sliding"], "windows": kinds["window"],
-                  "openings": kinds["opening"], "rooms": len(rooms), "named_rooms": len(rooms) - unnamed}
+                  "openings": kinds["opening"], "rooms": len(rooms), "named_rooms": sum(not r["name"].startswith("Space ") for r in rooms)}
     partition = statistics.median([g.thickness(p) for p in parts]) if parts else 0.1
     building = {"exterior_wall": t, "partition": round(min(0.4, max(0.05, partition)), 3)}
     return level, building, rep

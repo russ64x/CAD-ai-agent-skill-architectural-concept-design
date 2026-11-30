@@ -5,7 +5,7 @@
     concept.py build <design.json> [--renders]    drawings, 3D model, area schedule and report
     concept.py schedule <design.json>             print the area schedule (md, csv or json)
     concept.py render <index.html> <design.json>  render the 3D views to PNG
-    concept.py import <plan.dxf> [--out design.json]  read an existing floor plan into a design model
+    concept.py import <plan.dxf|pdf> [--out design.json]  read an existing floor plan into a design model
 """
 from __future__ import annotations
 
@@ -150,7 +150,8 @@ def cmd_import(args):
         design, report = import_plan(args.plan, title=args.title, level_id=args.level_id,
                                      level_name=args.level_name, elevation=args.elevation, height=args.height,
                                      units=args.units, rules=parse_rules(args.layer), window=window,
-                                     options=opts, base=base)
+                                     options=opts, base=base, page=args.page, scale=args.scale,
+                                     wall_width=args.wall_width)
     except FileNotFoundError:
         print(f"error: {args.plan} not found", file=sys.stderr)
         return 2
@@ -223,8 +224,8 @@ def build_parser():
     s.add_argument("design")
     s.add_argument("--format", choices=("md", "csv", "json"), default="md")
     s.set_defaults(func=cmd_schedule)
-    s = sub.add_parser("import", help="read an existing DXF floor plan into a design model")
-    s.add_argument("plan", help="the floor plan, a .dxf file")
+    s = sub.add_parser("import", help="read an existing DXF or vector PDF floor plan into a design model")
+    s.add_argument("plan", help="the floor plan: a .dxf file, or a vector .pdf exported from CAD")
     s.add_argument("--out", help="design file to write (default: <plan>.design.json)")
     s.add_argument("--add-to", help="add the plan as a new level to this design file")
     s.add_argument("--force", action="store_true", help="overwrite an existing --out file")
@@ -236,7 +237,11 @@ def build_parser():
     s.add_argument("--units", choices=("mm", "cm", "dm", "m", "in", "ft"), help="override the file's units")
     s.add_argument("--layer", action="append", metavar="ROLE=REGEX",
                    help="extra layer rule, tried first: wall, door, window, stair, text, other or ignore")
-    s.add_argument("--window", help="import only x0,y0,x1,y1 (drawing units): one plan from a sheet of several")
+    s.add_argument("--window", help="import only x0,y0,x1,y1 (DXF: drawing units; PDF: points from the top "
+                   "left): one plan from a sheet of several")
+    s.add_argument("--scale", help="PDF only: the plan's scale, 1:100 or 1/4\"=1'-0\" (default: read from the page)")
+    s.add_argument("--page", type=int, default=1, help="PDF only: the page to read (default 1)")
+    s.add_argument("--wall-width", type=float, help="PDF only: the stroke weight of wall lines in points")
     s.add_argument("--max-wall", type=float, default=0.5, help="thickest wall in metres (default 0.5)")
     s.add_argument("--max-opening", type=float, default=4.0, help="widest opening in metres (default 4.0)")
     s.set_defaults(func=cmd_import)
