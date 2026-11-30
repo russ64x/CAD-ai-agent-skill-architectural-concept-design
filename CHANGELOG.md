@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Material quantities (`conceptdesign/quantities.py`): wall lengths, door and window counts by
+  size, drywall wall and ceiling board with a sheet count, flooring by finish, cladding and roof
+  area, each with a waste factor and an order quantity. `build` writes `quantities.md` and
+  `quantities.csv` next to the area schedule; the new `quantities` command prints them as
+  Markdown, CSV or JSON. Waste factors are set in the optional `quantities.waste` block of
+  `design.json` or with `--waste`.
 - A 52-second overview video of the example project (`docs/media/overview.mp4`), linked from the
   README.
 

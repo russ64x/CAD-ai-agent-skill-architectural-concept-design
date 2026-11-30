@@ -10,6 +10,7 @@ The single source of truth for a project. Units are metres; levels are relative 
 - [site](#site)
 - [building](#building)
 - [rules](#rules)
+- [quantities](#quantities)
 - [levels](#levels)
 - [walls](#walls)
 - [openings](#openings)
@@ -36,10 +37,10 @@ The single source of truth for a project. Units are metres; levels are relative 
 ## Top level
 
 ```json
-{"schema_version": 1, "project": {}, "site": {}, "building": {}, "rules": {}, "levels": []}
+{"schema_version": 1, "project": {}, "site": {}, "building": {}, "rules": {}, "quantities": {}, "levels": []}
 ```
 
-`project` and `levels` are required. `site`, `building` and `rules` are optional.
+`project` and `levels` are required. `site`, `building`, `rules` and `quantities` are optional.
 
 ## project
 
@@ -106,6 +107,35 @@ Optional overrides of the rule settings:
 | `min_stair_width` | 0.85 | stair flight width warning |
 
 Area limits and setbacks are errors. Set them on the levels and the site.
+
+## quantities
+
+Optional waste factors for the material take-off (`quantities` command, `quantities.csv`).
+Each is a fraction: 0.12 orders 12% more than the net quantity.
+
+```json
+"quantities": {"waste": {"drywall": 0.15, "flooring_tile": 0.15}}
+```
+
+| Factor | Default | Applies to |
+|---|---|---|
+| `drywall` | 0.12 | wall and ceiling board, and the 1.2 x 2.4 m sheet count |
+| `flooring_wood`, `flooring_stone`, `flooring_deck` | 0.10 | floor area with that finish |
+| `flooring_tile` | 0.12 | tiled floor area |
+| `flooring_concrete` | 0.05 | concrete floor finish |
+| `cladding` | 0.10 | outside face of the exterior walls, less openings |
+| `roofing` | 0.10 | pitched roof covering with overhangs, or flat roof membrane |
+
+Wall lengths and door and window counts carry no waste. `--waste name=fraction` on the command
+line overrides the file. Measurement rules:
+
+- Exterior wall length is the centreline perimeter. Partitions are counted as drawn.
+- Drywall covers each wall face that looks into an indoor room or circulation, floor to ceiling
+  (storey height less a 0.25 m slab under an upper floor), less openings, plus the ceilings.
+  Rooms with `"access": "outside"` or `"use": "terrace"` get none. Stair wells have no ceiling.
+- Flooring is the net room area from the area schedule by finish; circulation takes the level's
+  `finish`.
+- Lower floors that no upper floor covers count as flat roof.
 
 ## levels
 

@@ -130,6 +130,7 @@ upstairs gets glass guards automatically.</sub>
 | 3D model | one HTML file | offline; deep links `#house`, `#level-G`, `#level-G-rear`, `-still` |
 | Renders | PNG, 1920 x 1200 | building front and rear, then each level from two sides |
 | Area schedule | Markdown and CSV | rooms, stairs, circulation and walls add up to the built area |
+| Material quantities | Markdown and CSV | wall lengths, door and window counts, drywall, flooring, cladding and roofing, with waste factors |
 | Report | JSON | rule findings, DXF audit, built areas and every output path |
 
 The example project is in [`examples/family-house`](examples/family-house). Its built outputs
@@ -193,6 +194,7 @@ python scripts/concept.py init my-house                 # templates: design.json
 python scripts/concept.py check my-house/design.json    # validation + design rules (exit 1 on errors)
 python scripts/concept.py build my-house/design.json --renders
 python scripts/concept.py schedule my-house/design.json --format csv
+python scripts/concept.py quantities my-house/design.json --format csv --waste drywall=0.15
 ```
 
 The engine is plain Python, about 3,300 lines, plus a 1,400-line WebGL viewer with three.js
