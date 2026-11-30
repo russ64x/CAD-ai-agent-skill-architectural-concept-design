@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `concept.py import`: reads an existing DXF floor plan into a design model, so the rule checks,
+  drawing set, 3D model and area schedule run on plans drawn elsewhere. It finds walls, doors
+  (with hinge and swing), windows, sliding doors, openings, the footprint, rooms and their names,
+  and the entrance. `--add-to` stacks further levels. See `references/importing.md`, which also
+  sets out the path for PDF import.
 - A 52-second overview video of the example project (`docs/media/overview.mp4`), linked from the
   README.
 
