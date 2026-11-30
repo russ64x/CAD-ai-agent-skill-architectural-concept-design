@@ -2,7 +2,9 @@
 
 Rows cover wall lengths, door and window counts, drywall, flooring, cladding and roofing. Each row
 has a net quantity, a waste factor and an order quantity (net x (1 + waste), rounded up for items
-bought by the piece). Everything is in metres and square metres.
+bought by the piece). Quantities are in metres and square metres, or with `units="imperial"` (or
+`"units": "imperial"` in the design's `quantities` block) in linear feet (LF) and square feet (SF),
+with opening sizes in feet and inches and drywall counted in 4 x 8 ft boards.
 
 How things are measured:
 
@@ -28,6 +30,9 @@ from . import geometry as g
 SLAB = 0.25                       # floor slab under an upper level (matches the drawings)
 ROOF_T = 0.25
 SHEET = (1.2, 2.4)                # drywall board, metres
+SHEET_FT = (4, 8)                 # drywall board in imperial take-offs, feet
+FT = 0.3048
+UNITS = ("metric", "imperial")
 DEFAULT_WASTE = {
     "drywall": 0.12,
     "flooring_wood": 0.10,
@@ -133,12 +138,19 @@ def is_exterior(lv, opening):
     return any(g.overlap(opening.rect, w, 0.01) for w in ext)
 
 
-def openings(lv):
+def ft_in(m):
+    """Metres as feet and whole inches: 0.914 -> 3'-0\"."""
+    inches = round(m / 0.0254)
+    return f"{inches // 12}'-{inches % 12}\""
+
+
+def openings(lv, imperial=False):
     """(name, size label, exterior?) -> count, for one level."""
     out = {}
     for o in lv.openings:
         h = o.head - o.sill
-        key = (OPENING_NAMES[o.kind], f"{o.width:.2f} x {h:.2f}", is_exterior(lv, o))
+        size = f"{ft_in(o.width)} x {ft_in(h)}" if imperial else f"{o.width:.2f} x {h:.2f} m"
+        key = (OPENING_NAMES[o.kind], size, is_exterior(lv, o))
         out[key] = out.get(key, 0) + 1
     return out
 
@@ -189,33 +201,46 @@ def _row(lv, category, item, unit, qty, waste=0.0, whole=False):
             "waste_pct": round(waste * 100, 1), "order_quantity": order}
 
 
-def rows(model, waste=None):
+def rows(model, waste=None, units=None):
     """Every take-off row, level by level, then totals for all levels."""
+    units = units or getattr(model, "units", "metric") or "metric"
+    if units not in UNITS:
+        raise ValueError(f"units must be one of {', '.join(UNITS)}")
+    imp = units == "imperial"
+    LEN, AREA = ("LF", "SF") if imp else ("m", "m2")
+
+    def ln(m):
+        return m / FT if imp else m
+
+    def ar(m2):
+        return m2 / FT ** 2 if imp else m2
+
     w = waste_factors(model, waste)
-    sheet = SHEET[0] * SHEET[1]
+    sheet = SHEET_FT[0] * SHEET_FT[1] * FT ** 2 if imp else SHEET[0] * SHEET[1]
+    board = f"Boards {SHEET_FT[0]} x {SHEET_FT[1]} ft" if imp else f"Boards {SHEET[0]:g} x {SHEET[1]:g} m"
+    thick = f'{model.exterior_wall / 0.0254:.1f}"'.replace('.0"', '"') if imp else f"{model.exterior_wall:g} m"
     out = []
     for lv in model.levels:
         ext = sum(g.length(r) for r, _ in lv.ext_walls)
-        out.append(_row(lv, "Walls", f"Exterior wall length ({model.exterior_wall:g} m)", "m", ext))
+        out.append(_row(lv, "Walls", f"Exterior wall length ({thick})", LEN, ln(ext)))
         if lv.walls:
-            out.append(_row(lv, "Walls", "Interior partition length", "m", sum(g.length(r) for r in lv.walls)))
-        labels = {f"{name} {size} m ({'exterior' if ext else 'interior'})": n
-                  for (name, size, ext), n in openings(lv).items()}
+            out.append(_row(lv, "Walls", "Interior partition length", LEN, ln(sum(g.length(r) for r in lv.walls))))
+        labels = {f"{name} {size} ({'exterior' if ext else 'interior'})": n
+                  for (name, size, ext), n in openings(lv, imp).items()}
         for label, n in sorted(labels.items()):
             out.append(_row(lv, "Openings", label, "ea", n, whole=True))
         wall, ceiling = drywall(model, lv)
-        out.append(_row(lv, "Drywall", "Wall board, net of openings", "m2", wall, w["drywall"]))
-        out.append(_row(lv, "Drywall", "Ceiling board", "m2", ceiling, w["drywall"]))
-        out.append(_row(lv, "Drywall", f"Boards {SHEET[0]:g} x {SHEET[1]:g} m", "sheets",
-                        (wall + ceiling) / sheet, w["drywall"], whole=True))
+        out.append(_row(lv, "Drywall", "Wall board, net of openings", AREA, ar(wall), w["drywall"]))
+        out.append(_row(lv, "Drywall", "Ceiling board", AREA, ar(ceiling), w["drywall"]))
+        out.append(_row(lv, "Drywall", board, "sheets", (wall + ceiling) / sheet, w["drywall"], whole=True))
         for finish, a in sorted(flooring(lv).items()):
-            out.append(_row(lv, "Flooring", FINISH_NAMES[finish], "m2", a, w[f"flooring_{finish}"]))
+            out.append(_row(lv, "Flooring", FINISH_NAMES[finish], AREA, ar(a), w[f"flooring_{finish}"]))
         clad = cladding(model, lv)
         if lv is model.top and model.roof["type"] == "gable":
             clad += gable(model)[1]
-        out.append(_row(lv, "Cladding", f"Facade ({model.facade}), net of openings", "m2", clad, w["cladding"]))
+        out.append(_row(lv, "Cladding", f"Facade ({model.facade}), net of openings", AREA, ar(clad), w["cladding"]))
     for lv, item, a in roof_rows(model):
-        out.append(_row(lv, "Roof", item, "m2", a, w["roofing"]))
+        out.append(_row(lv, "Roof", item, AREA, ar(a), w["roofing"]))
     # totals across levels, in the order the rows first appear
     totals = {}
     for r in out:
@@ -237,17 +262,18 @@ def _num(r):
     return f'{r["quantity"]:.0f}' if r["unit"] == "ea" else f'{r["quantity"]:.2f}'
 
 
-def csv(model, waste=None):
+def csv(model, waste=None, units=None):
     lines = [",".join(COLUMNS)]
-    for r in rows(model, waste):
-        lines.append(f'{r["level"]},"{r["level_name"]}","{r["category"]}","{r["item"]}",{r["unit"]},'
+    for r in rows(model, waste, units):
+        item = r["item"].replace('"', '""')
+        lines.append(f'{r["level"]},"{r["level_name"]}","{r["category"]}","{item}",{r["unit"]},'
                      f'{_num(r)},{r["waste_pct"]:g},{r["order_quantity"]:g}')
     return "\n".join(lines) + "\n"
 
 
-def markdown(model, waste=None):
+def markdown(model, waste=None, units=None):
     lines = ["| Level | Category | Item | Unit | Net | Waste % | Order |", "|---|---|---|---|---:|---:|---:|"]
-    for r in rows(model, waste):
+    for r in rows(model, waste, units):
         bold = "**" if r["level"] == "ALL" else ""
         lines.append(f'| {bold}{r["level_name"]}{bold} | {r["category"]} | {r["item"]} | {r["unit"]} | '
                      f'{_num(r)} | {r["waste_pct"]:g} | {r["order_quantity"]:g} |')

@@ -110,12 +110,17 @@ Area limits and setbacks are errors. Set them on the levels and the site.
 
 ## quantities
 
-Optional waste factors for the material take-off (`quantities` command, `quantities.csv`).
-Each is a fraction: 0.12 orders 12% more than the net quantity.
+Optional settings for the material take-off (`quantities` command, `quantities.csv`): waste
+factors, and the units. Each waste factor is a fraction: 0.12 orders 12% more than the net quantity.
 
 ```json
-"quantities": {"waste": {"drywall": 0.15, "flooring_tile": 0.15}}
+"quantities": {"waste": {"drywall": 0.15, "flooring_tile": 0.15}, "units": "imperial"}
 ```
+
+`units` is `metric` (m and m2, the default) or `imperial`: lengths in linear feet (LF), areas in
+square feet (SF), opening sizes in feet and inches, and drywall counted in 4 x 8 ft boards. The
+model itself stays in metres. `--units metric|imperial` on `quantities` or `build` overrides it.
+`import` sets `imperial` for plans drawn in feet and inches.
 
 | Factor | Default | Applies to |
 |---|---|---|

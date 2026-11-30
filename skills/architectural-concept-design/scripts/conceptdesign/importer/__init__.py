@@ -36,6 +36,11 @@ def import_plan(path, *, title=None, level_id="G", level_name="Ground floor", el
     drawing = read_source(path, units=units, rules=rules, window=window, page=page, scale=scale,
                           wall_width=wall_width)
     level, building, report = recognise(drawing, options or Options(), level_id=level_id)
+    if drawing.imperial:
+        # US doors are 6'-8" high, not the metric 2.1 m
+        for op in level["openings"]:
+            if op["type"] in ("door", "sliding", "opening"):
+                op["head"] = 2.032
     level.update({"id": level_id, "name": level_name, "elevation": elevation, "height": height})
     if base is None:
         design = {
@@ -46,6 +51,10 @@ def import_plan(path, *, title=None, level_id="G", level_name="Ground floor", el
             "building": {**building, "roof": {"type": "flat", "parapet": 0.5}},
             "levels": [level],
         }
+        if drawing.imperial:
+            design["quantities"] = {"units": "imperial"}
+            report.notes.append("the plan is drawn in feet and inches, so take-offs default to LF and SF "
+                                "(quantities.units)")
     else:
         design = base
         ids = {lv.get("id") for lv in design.get("levels", [])}

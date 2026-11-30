@@ -130,7 +130,7 @@ def read(path, units=None, rules=None, window=None):
     else:
         name, k = _guess_scale(doc)
         notes.append(f"the file declares no units; guessed {name} from the drawing size (use --units to set them)")
-    dr = Drawing(source=path.name, units=name, scale=k, notes=notes)
+    dr = Drawing(source=path.name, units=name, scale=k, notes=notes, imperial=name in ("in", "ft"))
     skipped = {}
 
     def inside(*pts):

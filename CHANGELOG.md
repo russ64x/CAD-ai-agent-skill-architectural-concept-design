@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- PDF import without layers: an inside gap with thin lines and no swing is a sliding door
+  (pocket, bypass, bifold) or a wide opening, not a window; a wide gap in a garage wall is the
+  garage door; a door from a porch or patio counts as the entrance; room labels never sit inside
+  a wall; side-by-side duplicate doors merge when they share 60% of their width.
 - PDF import of Revit plan sets: door swings plotted as chains of straight lines are read as
   arcs; lines plotted twice are read once; dimension lines through a door gap no longer make a
   window; duplicate openings from walls plotted as two bands become one; openings that cut no
@@ -16,6 +20,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Imperial take-offs: `quantities.units: "imperial"` in design.json, or `--units imperial` on
+  `quantities` and `build`, gives lengths in LF, areas in SF, opening sizes in feet and inches and
+  drywall in 4 x 8 ft boards. `import` sets it for plans drawn in feet and inches.
 - `concept.py import` reads vector PDF plans too. It reads the scale from the page (`1:100` or
   `1/4" = 1'-0"`) or from `--scale`, and roles from the PDF's layers or, without layers, from line
   weight. Door swings come from curves and room names from the text. New options: `--scale`,

@@ -232,6 +232,7 @@ class Model:
     section: tuple = None            # ('x', value): a north-south cut line; ('y', value): east-west
     rules: dict = field(default_factory=lambda: dict(DEFAULT_RULES))
     waste: dict = field(default_factory=dict)     # take-off waste factors that replace the defaults
+    units: str = "metric"                         # take-off units: metric (m, m2) or imperial (LF, SF)
     warnings: list = field(default_factory=list)
     path: Path = None
 
@@ -531,8 +532,9 @@ def parse(data, path=None):
     model.rules = rules
     quantities = data.get("quantities") or {}
     if not isinstance(quantities, dict):
-        c.error("quantities", 'must be {"waste": {...}}')
+        c.error("quantities", 'must be {"waste": {...}, "units": "metric" or "imperial"}')
         quantities = {}
+    model.units = c.choice(quantities.get("units"), "quantities.units", ("metric", "imperial"), default="metric")
     for key, value in (quantities.get("waste") or {}).items():
         if key not in DEFAULT_WASTE:
             c.warn(f"quantities.waste.{key}", f"is not a known waste factor ({', '.join(DEFAULT_WASTE)}) and is ignored")
