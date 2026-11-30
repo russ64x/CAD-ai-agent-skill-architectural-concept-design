@@ -4,6 +4,7 @@
     concept.py check <design.json> [--json]       validate the model and run the design rules
     concept.py build <design.json> [--renders]    drawings, 3D model, area schedule and report
     concept.py schedule <design.json>             print the area schedule (md, csv or json)
+    concept.py quantities <design.json>           print the material take-off (md, csv or json)
     concept.py render <index.html> <design.json>  render the 3D views to PNG
     concept.py import <plan.dxf> [--out design.json]  read an existing floor plan into a design model
 """
@@ -15,7 +16,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from . import __version__, areas, rules
+from . import __version__, areas, quantities, rules
 from .model import ModelError, load
 
 TEMPLATES = Path(__file__).resolve().parents[2] / "assets" / "templates"
@@ -85,6 +86,36 @@ def cmd_schedule(args):
     return 0
 
 
+def _waste(pairs):
+    """--waste drywall=0.15 flooring_tile=0.1 -> {'drywall': 0.15, 'flooring_tile': 0.1}"""
+    out = {}
+    for pair in pairs or []:
+        key, sep, value = pair.partition("=")
+        if not sep or key not in quantities.DEFAULT_WASTE:
+            raise SystemExit(f"error: --waste takes name=fraction, names: {', '.join(quantities.DEFAULT_WASTE)}")
+        try:
+            out[key] = float(value)
+        except ValueError:
+            raise SystemExit(f"error: --waste {pair}: {value!r} is not a number") from None
+        if not 0 <= out[key] <= 1:
+            raise SystemExit(f"error: --waste {pair}: use a fraction between 0 and 1")
+    return out
+
+
+def cmd_quantities(args):
+    model = _load(args.design)
+    if model is None:
+        return 2
+    waste = _waste(args.waste)
+    if args.format == "csv":
+        print(quantities.csv(model, waste), end="")
+    elif args.format == "json":
+        print(json.dumps(quantities.rows(model, waste), indent=2, ensure_ascii=False))
+    else:
+        print(quantities.markdown(model, waste), end="")
+    return 0
+
+
 def cmd_build(args):
     model = _load(args.design)
     if model is None:
@@ -117,6 +148,10 @@ def cmd_build(args):
     (out / "area-schedule.md").write_text(areas.markdown(model), encoding="utf-8")
     (out / "area-schedule.csv").write_text(areas.csv(model), encoding="utf-8")
     report["outputs"]["area_schedule"] = str(out / "area-schedule.md")
+    waste = _waste(args.waste)
+    (out / "quantities.md").write_text(quantities.markdown(model, waste), encoding="utf-8")
+    (out / "quantities.csv").write_text(quantities.csv(model, waste), encoding="utf-8")
+    report["outputs"]["quantities"] = str(out / "quantities.csv")
     report["built_area"] = {lv.id: round(lv.built_area, 2) for lv in model.levels}
     (out / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"outputs in {out}  (summary: {out / 'report.json'})")
@@ -218,11 +253,18 @@ def build_parser():
     s.add_argument("--skip-drawings", action="store_true")
     s.add_argument("--skip-model", action="store_true")
     s.add_argument("--strict", action="store_true", help="treat warnings as errors")
+    s.add_argument("--waste", nargs="+", metavar="NAME=FRACTION", help="override take-off waste factors")
     s.set_defaults(func=cmd_build)
     s = sub.add_parser("schedule", help="print the area schedule")
     s.add_argument("design")
     s.add_argument("--format", choices=("md", "csv", "json"), default="md")
     s.set_defaults(func=cmd_schedule)
+    s = sub.add_parser("quantities", help="print the material take-off with waste factors")
+    s.add_argument("design")
+    s.add_argument("--format", choices=("md", "csv", "json"), default="md")
+    s.add_argument("--waste", nargs="+", metavar="NAME=FRACTION",
+                   help="override waste factors, e.g. drywall=0.15 flooring_tile=0.1")
+    s.set_defaults(func=cmd_quantities)
     s = sub.add_parser("import", help="read an existing DXF floor plan into a design model")
     s.add_argument("plan", help="the floor plan, a .dxf file")
     s.add_argument("--out", help="design file to write (default: <plan>.design.json)")

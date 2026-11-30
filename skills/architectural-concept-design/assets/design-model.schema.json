@@ -72,6 +72,18 @@
         }
       }
     },
+    "quantities": {
+      "description": "Take-off settings. Waste factors are fractions: 0.12 adds 12 percent to the net quantity.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "waste": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {"drywall": {"type": "number", "minimum": 0, "maximum": 1}, "flooring_wood": {"type": "number", "minimum": 0, "maximum": 1}, "flooring_tile": {"type": "number", "minimum": 0, "maximum": 1}, "flooring_stone": {"type": "number", "minimum": 0, "maximum": 1}, "flooring_concrete": {"type": "number", "minimum": 0, "maximum": 1}, "flooring_deck": {"type": "number", "minimum": 0, "maximum": 1}, "cladding": {"type": "number", "minimum": 0, "maximum": 1}, "roofing": {"type": "number", "minimum": 0, "maximum": 1}}
+        }
+      }
+    },
     "rules": {
       "type": "object",
       "additionalProperties": false,

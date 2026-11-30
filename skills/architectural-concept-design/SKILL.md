@@ -35,6 +35,7 @@ python scripts/concept.py init <project>                   # design.json, brief.
 python scripts/concept.py check <project>/design.json      # validate + design rules; exit 1 on errors
 python scripts/concept.py build <project>/design.json --renders
 python scripts/concept.py schedule <project>/design.json   # area schedule as a Markdown table
+python scripts/concept.py quantities <project>/design.json # material take-off with waste factors
 python scripts/concept.py import plan.dxf --out <project>/design.json   # read an existing DXF plan
 ```
 
@@ -159,6 +160,7 @@ import it instead of redrawing it. Read [references/importing.md](references/imp
 | `model/index.html` | furnished 3D model: cutaway levels, whole building with roof and site |
 | `model/renders/*.png` | 1920 x 1200 views (with `--renders`) |
 | `area-schedule.md`, `.csv` | rooms, stairs, circulation and walls; rows add up to the built area |
+| `quantities.md`, `.csv` | take-off per level and in total: wall lengths, door and window counts by size, drywall, flooring by finish, cladding, roofing; net, waste % and order quantity |
 | `report.json` | check findings, DXF audit, built areas and every output path |
 
 The 3D page takes deep links: `#house`, `#house-rear`, `#level-<id>`, `#level-<id>-rear`. Add
