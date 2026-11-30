@@ -1,7 +1,8 @@
 # Importing an existing floor plan
 
-`import` reads a DXF floor plan and writes a `design.json`, so `check`, `build` and `schedule`
-run on a plan someone already drew. One DXF gives one level.
+`import` reads a DXF floor plan, or a vector PDF plotted from CAD, and writes a `design.json`, so
+`check`, `build` and `schedule` run on a plan someone already drew. One file (or PDF page) gives
+one level. DXF is the better source: it carries units and layers, which a PDF usually does not.
 
 ```bash
 python scripts/concept.py import plan.dxf --out project/design.json --title "Smith house"
@@ -19,7 +20,7 @@ found and the shift it applied. Read the printed notes and checks before you tru
 - [What to check after an import](#what-to-check-after-an-import)
 - [Adding more levels](#adding-more-levels)
 - [When the import goes wrong](#when-the-import-goes-wrong)
-- [PDF plans: the planned path](#pdf-plans-the-planned-path)
+- [PDF plans](#pdf-plans)
 
 ## Options
 
@@ -31,7 +32,10 @@ found and the shift it applied. Read the printed notes and checks before you tru
 | `--elevation`, `--height` | 0.0, 3.0 | finished floor level and floor-to-floor height in metres; plans do not carry them |
 | `--units` | from the file | `mm`, `cm`, `dm`, `m`, `in` or `ft` when the file's header is missing or wrong |
 | `--layer ROLE=REGEX` | | extra layer rule, tried before the defaults; repeat it. Roles: `wall`, `door`, `window`, `stair`, `text`, `other`, `ignore` |
-| `--window x0,y0,x1,y1` | whole drawing | import one plan from a sheet that holds several, in the drawing's own units |
+| `--window x0,y0,x1,y1` | whole drawing | import one plan from a sheet that holds several: DXF in the drawing's own units, PDF in points from the page's top left |
+| `--scale` | read from the page | PDF only: `1:100`, or an architect's scale such as `1/4"=1'-0"` |
+| `--page` | 1 | PDF only: the page that holds the plan |
+| `--wall-width` | heaviest common weight | PDF only: the stroke weight of wall lines, in points |
 | `--max-wall` | 0.5 | the thickest wall in metres |
 | `--max-opening` | 4.0 | the widest door or window in metres |
 
@@ -118,26 +122,35 @@ the south-west corner; otherwise shift the upper level's coordinates. Then add t
 
 DWG files must be saved as DXF first, from the CAD program or with the free ODA File Converter.
 
-## PDF plans: the planned path
+## PDF plans
 
-PDF is not read yet. The importer is built so a PDF reader only has to produce the same neutral
-drawing (`scripts/conceptdesign/importer/drawing.py`): segments, rectangles, arcs and labels in
-metres, each with a role. The recognition steps above then run unchanged. The work splits by kind
-of PDF:
+```bash
+python scripts/concept.py import plan.pdf --out project/design.json            # scale read from the page
+python scripts/concept.py import set.pdf --page 3 --scale 1:100 --out project/design.json
+```
 
-1. **Vector PDFs exported from CAD.** PyMuPDF, already a dependency, returns every line, curve
-   and text span with its stroke width, colour and dash pattern (`page.get_drawings()`,
-   `page.get_text("dict")`). What is missing is scale and layers:
-   - **Scale.** Read it from the title block text (`1:100`), from a scale bar, or from a
-     dimension string next to its dimension line; else ask for `--scale 1:100` or for one known
-     length. PDF points convert at 0.3528 mm each.
-   - **Roles.** Some CAD exports keep layers as optional content groups, which map like DXF
-     layers. Without them, roles come from style: the heaviest strokes are walls, thin quarter
-     arcs at gaps are doors, blue or thin triple lines are glazing, text inside spaces is labels.
-     Wall pairing already rejects most furniture, because furniture outlines are rarely 5-50 cm
-     apart and parallel along their whole length.
-2. **Scanned or image PDFs.** These need vectorising first: threshold the page, thin the wall
-   mass, and fit lines (OpenCV Hough or a line segment detector), with OCR for room names. Accuracy
-   drops a lot, so this path should always show the result over the scan for a person to correct.
+A vector PDF, one plotted or exported from CAD, holds the same lines as the drawing. The PDF
+reader turns them into the same neutral drawing as the DXF reader, and the steps above run
+unchanged. Two things a PDF does not carry are recovered:
 
-A vector-PDF reader with scale detection is the next step; scans come after it.
+- **Scale.** `--scale` wins. Otherwise the page text is searched for a ratio (`1:100`) or an
+  architect's scale (`1/4" = 1'-0"`). With several scales on the page, the most frequent is used
+  and the others are named in the notes. With none, the import stops and asks for `--scale`.
+- **What each line is.** If the PDF kept its CAD layers (many CAD programs export them as
+  optional content), layer names decide, as for DXF. Otherwise:
+  - walls are the heaviest line weight that makes up at least a tenth of the drawing; change it
+    with `--wall-width`. Dark filled rectangles count as solid walls.
+  - every curve that is a circular arc can be a door swing
+  - thin lines that run along a wall gap are glazing
+  - real text is read for room names
+
+Limits on top of the DXF ones:
+
+- Accuracy is about 1 cm at 1:100, from rounding in the PDF itself.
+- Without layers, a sliding door looks like glazing and comes back as a window.
+- Text drawn as shapes (outlined fonts, many SHX fonts) cannot be read, so rooms stay
+  `Space N`. The notes say so.
+- Scanned plans are refused: they hold a picture, not lines. Vectorising a scan (threshold, thin
+  the wall mass, fit lines, read names by OCR) is the next step, and its result would always
+  need checking against the scan by a person. Until then, ask for a PDF or DXF exported from the
+  CAD program that drew the plan.

@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `concept.py import` reads vector PDF plans too. It reads the scale from the page (`1:100` or
+  `1/4" = 1'-0"`) or from `--scale`, and roles from the PDF's layers or, without layers, from line
+  weight. Door swings come from curves and room names from the text. New options: `--scale`,
+  `--page` and `--wall-width`. Scanned PDFs get a clear message.
 - Material quantities (`conceptdesign/quantities.py`): wall lengths, door and window counts by
   size, drywall wall and ceiling board with a sheet count, flooring by finish, cladding and roof
   area, each with a waste factor and an order quantity. `build` writes `quantities.md` and
@@ -18,7 +22,7 @@ All notable changes to this project are documented here. The format follows
   drawing set, 3D model and area schedule run on plans drawn elsewhere. It finds walls, doors
   (with hinge and swing), windows, sliding doors, openings, the footprint, rooms and their names,
   and the entrance. `--add-to` stacks further levels. See `references/importing.md`, which also
-  sets out the path for PDF import.
+  covers PDF import as well.
 - A 52-second overview video of the example project (`docs/media/overview.mp4`), linked from the
   README.
 
