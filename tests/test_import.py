@@ -172,3 +172,35 @@ def test_room_names_and_uses(text, name, use):
 @pytest.mark.parametrize("text", ["12.5 m²", "3600 x 4200", "±0.00", "FFL +0.15", "UP"])
 def test_numbers_are_not_room_names(text):
     assert clean_name(text) is None
+
+
+@pytest.mark.parametrize("text, name", [
+    ("9' - 0\" CLG\nPRIMARY BEDROOM", "Primary Bedroom"),
+    ("OUTDOOR\nLIVING\n9' - 0\" CLG", "Outdoor Living"),
+    ("OPT.\nGOURMET\nKITCHEN", "Gourmet Kitchen"),
+    ("W.C.", "W.C."),
+    ("2-CAR GARAGE", "2-Car Garage"),
+    ("Bed 1", "Bed 1"),
+])
+def test_revit_room_labels(text, name):
+    assert clean_name(text) == name
+
+
+@pytest.mark.parametrize("text", ["B1", "1R1S", "36x60", "A1.500", "OPT. 2868", "16080 OGD", "8' - 0\" CLG"])
+def test_tags_and_ceiling_notes_are_not_room_names(text):
+    assert clean_name(text) is None
+
+
+def test_door_swing_drawn_as_straight_lines():
+    import math
+    from conceptdesign.importer.drawing import Drawing
+    from conceptdesign.importer.pdf_reader import _dedupe, _polyline_arcs
+    dr = Drawing()
+    pts = [(0.9 * math.cos(math.radians(a)), 0.9 * math.sin(math.radians(a))) for a in range(0, 91, 9)]
+    for a, b in zip(pts, pts[1:]):
+        dr.segments += [(*a, *b, "other"), (*a, *b, "other")]     # Revit plots each line twice
+    dr.segments.append((5.0, 0.0, 5.2, 0.0, "other"))              # an unrelated short line stays
+    _dedupe(dr)
+    assert _polyline_arcs(dr) == 1
+    assert abs(dr.arcs[0].radius - 0.9) < 0.01
+    assert dr.segments == [(5.0, 0.0, 5.2, 0.0, "other")]

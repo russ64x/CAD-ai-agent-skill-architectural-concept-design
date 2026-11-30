@@ -61,7 +61,7 @@ USES = [
     ("storage", r"stor|pantry|cupboard|cellar|attic"),
     ("garage", r"garage|carport"),
     ("plant", r"plant|mech|boiler|furnace|electric|server"),
-    ("terrace", r"terrace|porch|deck|patio|balcon|veranda|loggia"),
+    ("terrace", r"terrace|porch|deck|patio|balcon|veranda|loggia|outdoor"),
     ("corridor", r"corridor|passage|gallery|landing"),
     ("hall", r"hall|entry|foyer|lobby|vestibule|entrance"),
 ]
@@ -351,6 +351,21 @@ def _inside_any(gap, pts, pad):
     return any(g.contains(r, p) for p in pts)
 
 
+def _glazed(gap, hz, dr, along):
+    """Without layers, glazing is a thin line that lies within the gap and spans most of it.
+    Dimension and extension lines that run on through the gap do not count."""
+    width = (gap[2] - gap[0]) if hz else (gap[3] - gap[1])
+    box = g.expand(gap, 0.15)
+    for sg in dr.segments:
+        if sg[4] != "other" or not along(sg, hz):
+            continue
+        if not (g.contains(box, sg[:2]) and g.contains(box, sg[2:4])):
+            continue
+        if math.dist(sg[:2], sg[2:4]) >= 0.5 * width:
+            return True
+    return False
+
+
 def _classify(gaps, dr, walls, o):
     def along(seg, hz):
         """Midpoints of lines that run along the wall (sliding leaves, glazing)."""
@@ -377,7 +392,7 @@ def _classify(gaps, dr, walls, o):
                 op["hinge"] = "N" if at_end else "S"
                 op["opens"] = "E" if mx > (gap[0] + gap[2]) / 2 else "W"
         elif _inside_any(gap, mids("window", hz), 0.05) or thin or \
-                (dr.glazing_from_other and _inside_any(gap, mids("other", hz), 0.0)):
+                (dr.glazing_from_other and _glazed(gap, hz, dr, along)):
             op["type"] = "window"
             glazing.update(thin)
         elif _inside_any(gap, mids("door", hz), 0.05):
@@ -396,20 +411,49 @@ def room_use(name):
     return next((use for use, pat in USES if re.search(pat, low)), "other")
 
 
+CEILING = re.compile(r"\b(clg|ceiling|soffit|aff|typ|u\.?n\.?o)\b", re.I)
+OPTION = re.compile(r"^(opt\.?|optional)\s*", re.I)
+
+
+def _noise(line):
+    """Lines in a room label that are not its name: ceiling heights, dimensions, tags such as
+    B1, 1R1S, 36x60 or 2868, and sheet references such as A1.500."""
+    if CEILING.search(line) or re.search(r"\d\s*['\u2019\"\u201d]", line):
+        return True
+    words = re.findall(r"[A-Za-z\u00c0-\u00ff]+", OPTION.sub("", line))
+    if not words:
+        return True
+    if re.search(r"\d", line) and not any(len(w) >= 4 for w in words) and room_use(line) == "other":
+        return True
+    return False
+
+
 def clean_name(text):
-    """The room name in a label, or None for areas, dimensions and level marks."""
+    """The room name in a label, or None for areas, dimensions and level marks. A name split
+    over several lines (OUTDOOR / LIVING) is joined; ceiling notes and tags around it are skipped."""
+    found = []
     for line in re.split(r"[\n\r]+|\\P", text):
         line = " ".join(line.split())
         if not line:
+            if found:
+                break
             continue
         rest = NOT_NAME.sub("", line.lower())
-        if not re.search(r"[a-zà-ÿ]", rest):
+        if not re.search(r"[a-z\u00e0-\u00ff]", rest) or _noise(line):
+            if found:
+                break
             continue
-        if line.isupper() and len(line) > 3:
-            line = " ".join(w if len(w) <= 3 and not w.isalpha() else w.capitalize() for w in line.split())
-            line = re.sub(r"\bWc\b", "WC", line)
-        return line[:40]
-    return None
+        found.append(line)
+        if len(found) == 3:
+            break
+    if not found:
+        return None
+    line = " ".join(found)
+    if line.isupper() and len(line) > 3:
+        line = " ".join(w if "." in w or (len(w) <= 3 and not w.isalpha()) else
+                        w.title() if "-" in w else w.capitalize() for w in line.split())
+        line = re.sub(r"\bWc\b", "WC", line)
+    return line[:40]
 
 
 # ------------------------------------------------------------------------------- main
@@ -564,6 +608,40 @@ def recognise(dr, o=None, level_id="G"):
                                     "check it")
         op["rect"] = r
         final_openings.append(op)
+    # an opening must cut a wall of the model, and two openings must not cut the same spot:
+    # keep the one that says most (door, sliding, window, opening), then the wider one
+    rank = {"door": 0, "sliding": 1, "window": 2, "opening": 3}
+    kept, dropped = [], 0
+    for op in sorted(final_openings, key=lambda op: (rank[op["type"]], -g.length(op["rect"]))):
+        r = op["rect"]
+        # across the wall, look 15 cm either side: a wall plotted as two thin bands gives the
+        # same door twice, side by side
+        across = (r[0] + 0.005, r[1] - 0.15, r[2] - 0.005, r[3] + 0.15) if op["hz"] else \
+                 (r[0] - 0.15, r[1] + 0.005, r[2] + 0.15, r[3] - 0.005)
+        if not any(g.overlap(r, w, 0.01) for w in gen + parts):
+            dropped += 1
+            continue
+        def shared(k):
+            a, b = k["rect"], r
+            run = (min(a[2], b[2]) - max(a[0], b[0])) if op["hz"] else (min(a[3], b[3]) - max(a[1], b[1]))
+            return run >= 0.7 * max(g.length(a), g.length(b))
+        twin = next((k for k in kept if k["hz"] == op["hz"] and g.overlap(across, k["rect"], 0.0)), None)
+        if twin is not None and not shared(twin):
+            twin = None
+            if any(g.overlap(r, k["rect"], 0.005) for k in kept):
+                dropped += 1
+                continue
+        if twin is not None:
+            # the kept opening cuts through both bands
+            both = g.bbox([twin["rect"], r])
+            if g.thickness(both) <= o.t_max and g.is_horizontal(both) == op["hz"]:
+                twin["rect"] = both
+            dropped += 1
+            continue
+        kept.append(op)
+    if dropped:
+        rep.notes.append(f"{dropped} opening(s) that cut no wall, or repeat another opening, were left out")
+    final_openings = kept
     for op in final_openings:
         if op.get("leaves") == 2:
             rep.notes.append(f"a double door at {list(_r(op['rect']))} became one door: the model has single leaves")
@@ -698,6 +776,8 @@ def recognise(dr, o=None, level_id="G"):
         level["openings"].append(d)
     for room in sorted(rooms, key=lambda r: (-r["rect"][3], r["rect"][0])):
         d = {"name": room["name"], "rect": R(room["rect"]), "use": room["use"]}
+        if room["use"] == "terrace":
+            d["access"] = "outside"     # a porch or patio inside the outline is reached from outside
         if room.get("cutouts"):
             d["cutouts"] = [R(c) for c in room["cutouts"]]
         if room.get("label_at"):
