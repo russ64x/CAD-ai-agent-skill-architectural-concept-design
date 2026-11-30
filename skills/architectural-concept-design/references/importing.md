@@ -140,13 +140,24 @@ unchanged. Two things a PDF does not carry are recovered:
   optional content), layer names decide, as for DXF. Otherwise:
   - walls are the heaviest line weight that makes up at least a tenth of the drawing; change it
     with `--wall-width`. Dark filled rectangles count as solid walls.
-  - every curve that is a circular arc can be a door swing
-  - thin lines that run along a wall gap are glazing
-  - real text is read for room names
+  - every curve that is a circular arc can be a door swing. Revit and some other programs plot a
+    swing as a chain of short straight lines; a chain that lies on a circle and turns 45 to 190
+    degrees counts as an arc too
+  - thin lines that lie within a wall gap and span at least half of it are glazing. Dimension and
+    extension lines that run on through the gap are ignored
+  - real text is read for room names. Ceiling notes (`9'-0" CLG`), dimensions, tags such as `B1`,
+    `1R1S` or `36x60`, and sheet references are skipped; a name over two lines is joined
+  - lines plotted twice are read once. When a wall is plotted as two bands side by side, the same
+    door found in both becomes one door through both, and openings that cut no wall are left out
+  - rooms named porch, patio, deck or outdoor become terraces reached from outside
 
 Limits on top of the DXF ones:
 
 - Accuracy is about 1 cm at 1:100, from rounding in the PDF itself.
+- A plan sheet with notes, schedules and a title block needs `--window` around the plan. A garage
+  door wider than 4 m needs `--max-opening`.
+- Doors in angled walls are not read (angled walls are left out), and a door with no swing drawn
+  comes back as a window or an opening. Check the door count against the plan.
 - Without layers, a sliding door looks like glazing and comes back as a window.
 - Text drawn as shapes (outlined fonts, many SHX fonts) cannot be read, so rooms stay
   `Space N`. The notes say so.

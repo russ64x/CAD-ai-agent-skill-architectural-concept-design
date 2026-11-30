@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- PDF import of Revit plan sets: door swings plotted as chains of straight lines are read as
+  arcs; lines plotted twice are read once; dimension lines through a door gap no longer make a
+  window; duplicate openings from walls plotted as two bands become one; openings that cut no
+  wall are left out, so the model loads; room names skip ceiling notes, tags and sheet
+  references and join names split over two lines; porches and patios become outside terraces.
+
 ### Added
 
 - `concept.py import` reads vector PDF plans too. It reads the scale from the page (`1:100` or

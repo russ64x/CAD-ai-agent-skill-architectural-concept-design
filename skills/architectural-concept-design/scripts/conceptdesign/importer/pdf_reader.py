@@ -215,8 +215,85 @@ def read(path, page=1, scale=None, rules=None, window=None, wall_width=None):
     if not dr.labels and text.strip() == "":
         notes.append("the PDF has no selectable text (its text is drawn as shapes), so rooms are not named")
     dr.layers = dict(sorted(cls.seen.items())) if layered else {}
+    _dedupe(dr)
+    found = _polyline_arcs(dr)
+    if found:
+        notes.append(f"{found} door swing(s) drawn as short straight lines were read as arcs")
     _rebase(dr)
     return dr
+
+
+def _dedupe(dr):
+    """Drop segments drawn twice (Revit plots many lines twice, once per view layer)."""
+    seen, out = set(), []
+    for sg in dr.segments:
+        a, b = (round(sg[0], 4), round(sg[1], 4)), (round(sg[2], 4), round(sg[3], 4))
+        key = (min(a, b), max(a, b), sg[4])
+        if key not in seen:
+            seen.add(key)
+            out.append(sg)
+    dr.segments = out
+
+
+def _polyline_arcs(dr, max_seg=0.4, min_segs=4):
+    """Some CAD programs (Revit among them) plot a door swing as a chain of short straight lines
+    instead of a curve. Chain short non-wall segments end to end and keep each chain that lies on
+    a circle and turns through 45 to 190 degrees as an arc. Returns how many were found."""
+    def key(p):
+        return (round(p[0], 3), round(p[1], 3))
+
+    short = [i for i, sg in enumerate(dr.segments)
+             if sg[4] != "wall" and 1e-4 < math.dist(sg[:2], sg[2:4]) <= max_seg]
+    ends = defaultdict(list)
+    for i in short:
+        sg = dr.segments[i]
+        ends[key(sg[:2])].append(i)
+        ends[key(sg[2:4])].append(i)
+    used, remove, found = set(), set(), 0
+    for i in short:
+        if i in used:
+            continue
+        # walk both ways from segment i through points shared by exactly two short segments
+        chain = [i]
+        used.add(i)
+        sg = dr.segments[i]
+        pts = [sg[:2], sg[2:4]]
+        for forward in (True, False):
+            while True:
+                tip = pts[-1] if forward else pts[0]
+                nxt = [j for j in ends[key(tip)] if j not in used]
+                if len(ends[key(tip)]) != 2 or len(nxt) != 1:
+                    break
+                j = nxt[0]
+                used.add(j)
+                chain.append(j)
+                s2 = dr.segments[j]
+                other = s2[2:4] if key(s2[:2]) == key(tip) else s2[:2]
+                if forward:
+                    pts.append(other)
+                else:
+                    pts.insert(0, other)
+        if len(chain) < min_segs:
+            continue
+        fit = _circle(pts[0], pts[len(pts) // 2], pts[-1])
+        if fit is None:
+            continue
+        center, radius = fit
+        if not 0.3 <= radius <= 2.0:
+            continue
+        if not all(abs(math.dist(center, p) - radius) <= 0.04 * radius for p in pts):
+            continue
+        turn = 0.0
+        for a, b in zip(pts, pts[1:]):
+            da = math.atan2(b[1] - center[1], b[0] - center[0]) - math.atan2(a[1] - center[1], a[0] - center[0])
+            turn += (da + math.pi) % (2 * math.pi) - math.pi
+        if not 45 <= abs(math.degrees(turn)) <= 190:
+            continue
+        dr.arcs.append(Arc(center, radius, [tuple(p) for p in pts], "other"))
+        remove.update(chain)
+        found += 1
+    dr.segments = [sg for i, sg in enumerate(dr.segments) if i not in remove]
+    return found
 
 
 def _rebase(dr):
