@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import geometry as g
+from .quantities import DEFAULT_WASTE
 
 SCHEMA_VERSION = 1
 OPENING_TYPES = ("door", "sliding", "opening", "window")
@@ -230,6 +231,7 @@ class Model:
     roof: dict = field(default_factory=lambda: {"type": "flat", "parapet": 0.5})
     section: tuple = None            # ('x', value): a north-south cut line; ('y', value): east-west
     rules: dict = field(default_factory=lambda: dict(DEFAULT_RULES))
+    waste: dict = field(default_factory=dict)     # take-off waste factors that replace the defaults
     warnings: list = field(default_factory=list)
     path: Path = None
 
@@ -527,6 +529,17 @@ def parse(data, path=None):
             continue
         rules[key] = value
     model.rules = rules
+    quantities = data.get("quantities") or {}
+    if not isinstance(quantities, dict):
+        c.error("quantities", 'must be {"waste": {...}}')
+        quantities = {}
+    for key, value in (quantities.get("waste") or {}).items():
+        if key not in DEFAULT_WASTE:
+            c.warn(f"quantities.waste.{key}", f"is not a known waste factor ({', '.join(DEFAULT_WASTE)}) and is ignored")
+            continue
+        v = c.number(value, f"quantities.waste.{key}", 0, 1)
+        if v is not None:
+            model.waste[key] = v
 
     raw_levels = data.get("levels")
     if not isinstance(raw_levels, list) or not raw_levels:
