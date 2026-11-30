@@ -6,6 +6,7 @@
     concept.py schedule <design.json>             print the area schedule (md, csv or json)
     concept.py quantities <design.json>           print the material take-off (md, csv or json)
     concept.py render <index.html> <design.json>  render the 3D views to PNG
+    concept.py import <plan.dxf> [--out design.json]  read an existing floor plan into a design model
 """
 from __future__ import annotations
 
@@ -160,6 +161,66 @@ def cmd_build(args):
     return 0
 
 
+def cmd_import(args):
+    from . import rules as _rules
+    from .importer import Options, dumps, import_plan
+    from .importer.dxf_reader import parse_rules
+    from .model import parse
+    out = Path(args.out) if args.out else Path(args.plan).with_suffix(".design.json")
+    base = None
+    if args.add_to:
+        base = json.loads(Path(args.add_to).read_text(encoding="utf-8"))
+        out = Path(args.out) if args.out else Path(args.add_to)
+    elif out.exists() and not args.force:
+        print(f"error: {out} exists (use --force to overwrite, or --add-to to add a level)", file=sys.stderr)
+        return 2
+    window = None
+    if args.window:
+        window = tuple(float(v) for v in args.window.split(","))
+        if len(window) != 4:
+            print("error: --window takes x0,y0,x1,y1 in the drawing's own units", file=sys.stderr)
+            return 2
+    opts = Options(t_max=args.max_wall, max_open=args.max_opening)
+    try:
+        design, report = import_plan(args.plan, title=args.title, level_id=args.level_id,
+                                     level_name=args.level_name, elevation=args.elevation, height=args.height,
+                                     units=args.units, rules=parse_rules(args.layer), window=window,
+                                     options=opts, base=base)
+    except FileNotFoundError:
+        print(f"error: {args.plan} not found", file=sys.stderr)
+        return 2
+    except ValueError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(dumps(design), encoding="utf-8")
+    side = out.with_name(out.stem + ".import.json")
+    side.write_text(json.dumps({"source": str(args.plan), "level": args.level_id, **report.as_dict()}, indent=2,
+                               ensure_ascii=False) + "\n", encoding="utf-8")
+    c = report.counts
+    print(f"Imported {Path(args.plan).name} as level {args.level_id!r}: {c['footprint_m2']} m2 footprint, "
+          f"exterior walls {c['exterior_wall']} m, {c['partitions']} partitions, {c['doors']} doors, "
+          f"{c['sliding']} sliding doors, {c['windows']} windows, {c['openings']} openings, "
+          f"{c['rooms']} rooms ({c['named_rooms']} named).")
+    for note in report.notes:
+        print(f"  note: {note}")
+    for warning in report.warnings:
+        print(f"  check: {warning}")
+    print(f"wrote {out} and {side}")
+    try:
+        model = parse(design, out)
+    except ModelError as e:
+        print("The imported model does not load yet; fix these fields:", file=sys.stderr)
+        for problem in e.problems:
+            print(f"  - {problem}", file=sys.stderr)
+        return 1
+    findings = _rules.run(model)
+    errors = sum(f.severity == "error" for f in findings)
+    print(f"Rule check: {errors} errors, {len(findings) - errors} warnings. Run "
+          f"'concept.py check {out}' for the list.")
+    return 0
+
+
 def cmd_render(args):
     model = _load(args.design)
     if model is None:
@@ -204,6 +265,23 @@ def build_parser():
     s.add_argument("--waste", nargs="+", metavar="NAME=FRACTION",
                    help="override waste factors, e.g. drywall=0.15 flooring_tile=0.1")
     s.set_defaults(func=cmd_quantities)
+    s = sub.add_parser("import", help="read an existing DXF floor plan into a design model")
+    s.add_argument("plan", help="the floor plan, a .dxf file")
+    s.add_argument("--out", help="design file to write (default: <plan>.design.json)")
+    s.add_argument("--add-to", help="add the plan as a new level to this design file")
+    s.add_argument("--force", action="store_true", help="overwrite an existing --out file")
+    s.add_argument("--title")
+    s.add_argument("--level-id", default="G")
+    s.add_argument("--level-name", default="Ground floor")
+    s.add_argument("--elevation", type=float, default=0.0, help="finished floor level in metres")
+    s.add_argument("--height", type=float, default=3.0, help="floor to floor height in metres")
+    s.add_argument("--units", choices=("mm", "cm", "dm", "m", "in", "ft"), help="override the file's units")
+    s.add_argument("--layer", action="append", metavar="ROLE=REGEX",
+                   help="extra layer rule, tried first: wall, door, window, stair, text, other or ignore")
+    s.add_argument("--window", help="import only x0,y0,x1,y1 (drawing units): one plan from a sheet of several")
+    s.add_argument("--max-wall", type=float, default=0.5, help="thickest wall in metres (default 0.5)")
+    s.add_argument("--max-opening", type=float, default=4.0, help="widest opening in metres (default 4.0)")
+    s.set_defaults(func=cmd_import)
     s = sub.add_parser("render", help="render the views of a built 3D model to PNG")
     s.add_argument("page", help="the model's index.html")
     s.add_argument("design")

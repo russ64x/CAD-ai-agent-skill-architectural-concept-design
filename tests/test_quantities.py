@@ -161,3 +161,22 @@ def test_build_writes_quantities_next_to_the_area_schedule(tmp_path):
     assert "Roof" in text and (out / "quantities.md").exists()
     report = json.loads((out / "report.json").read_text(encoding="utf-8"))
     assert report["outputs"]["quantities"] == str(out / "quantities.csv")
+
+
+def test_take_off_of_an_imported_dxf_plan(tmp_path):
+    from conceptdesign.importer import import_plan
+    from plan_fixtures import DOORS, PARTITIONS, SLIDING, WINDOWS, make_plan
+    design, _report = import_plan(make_plan(tmp_path / "plan.dxf"))
+    model = parse(design)
+    rows = q.rows(model)
+    # an L of 12 x 8 m less a 4 x 3 m notch, 0.25 m walls: 40 m outside, 39 m on the centreline
+    assert find(rows, "Exterior wall length")["quantity"] == pytest.approx(39.0)
+    partitions = sum(max(r[2] - r[0], r[3] - r[1]) for r in PARTITIONS)
+    assert find(rows, "Interior partition length")["quantity"] == pytest.approx(partitions)
+    count = {kind: sum(r["quantity"] for r in rows if r["level"] == "G" and r["item"].startswith(kind))
+             for kind in ("Door", "Window", "Sliding door")}
+    assert count == {"Door": len(DOORS), "Window": len(WINDOWS), "Sliding door": len(SLIDING)}
+    assert find(rows, "Flat roof membrane")["quantity"] == pytest.approx(84.0)
+    lv = model.levels[0]
+    _wall, ceiling = q.drywall(model, lv)
+    assert sum(q.flooring(lv).values()) == pytest.approx(ceiling)        # one storey, no stairs

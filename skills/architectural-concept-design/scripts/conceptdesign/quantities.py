@@ -199,9 +199,10 @@ def rows(model, waste=None):
         out.append(_row(lv, "Walls", f"Exterior wall length ({model.exterior_wall:g} m)", "m", ext))
         if lv.walls:
             out.append(_row(lv, "Walls", "Interior partition length", "m", sum(g.length(r) for r in lv.walls)))
-        for (name, size, exterior), n in sorted(openings(lv).items()):
-            where = "exterior" if exterior else "interior"
-            out.append(_row(lv, "Openings", f"{name} {size} m ({where})", "ea", n, whole=True))
+        labels = {f"{name} {size} m ({'exterior' if ext else 'interior'})": n
+                  for (name, size, ext), n in openings(lv).items()}
+        for label, n in sorted(labels.items()):
+            out.append(_row(lv, "Openings", label, "ea", n, whole=True))
         wall, ceiling = drywall(model, lv)
         out.append(_row(lv, "Drywall", "Wall board, net of openings", "m2", wall, w["drywall"]))
         out.append(_row(lv, "Drywall", "Ceiling board", "m2", ceiling, w["drywall"]))

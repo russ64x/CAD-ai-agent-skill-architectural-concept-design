@@ -102,6 +102,8 @@ Ask your agent in plain language:
 > Here is our brief and the site survey. Make a concept design for a two-storey family house,
 > with each floor under 85 m².
 
+> Here is our existing ground floor plan as a DXF. Check it and give me the area schedule and a 3D model.
+
 > My design.json doesn't build any more. Find what's wrong and fix it without moving rooms.
 
 The agent asks the questions that change the layout, writes the brief, specification and design
@@ -271,10 +273,14 @@ tools/                                 figures, packaging, version check
 - Stairs are straight or U-shaped. Roofs are gable or flat. The site is flat, though basements
   are supported.
 - The rules are concept-level checks with configurable defaults, not a building-code audit.
+- `import` reads DXF only, one level per file, with orthogonal walls. It does not import stairs,
+  furniture or window heights.
 - Renders need a Chromium-based browser. PDF and PNG export uses PyMuPDF (AGPL-3.0).
 
 ## Roadmap
 
+- PDF plan import (vector PDFs first, then scans); see
+  [importing.md](skills/architectural-concept-design/references/importing.md)
 - IFC export for BIM workflows
 - Hip and mono-pitch roofs; sloping sites
 - Doors and windows on angled walls
