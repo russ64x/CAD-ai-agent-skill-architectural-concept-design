@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- PDF import without layers: an inside gap with thin lines and no swing is a sliding door
+  (pocket, bypass, bifold) or a wide opening, not a window; a wide gap in a garage wall is the
+  garage door; a door from a porch or patio counts as the entrance; room labels never sit inside
+  a wall; side-by-side duplicate doors merge when they share 60% of their width.
 - PDF import of Revit plan sets: door swings plotted as chains of straight lines are read as
   arcs; lines plotted twice are read once; dimension lines through a door gap no longer make a
   window; duplicate openings from walls plotted as two bands become one; openings that cut no

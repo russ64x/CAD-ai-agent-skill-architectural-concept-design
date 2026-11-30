@@ -606,6 +606,11 @@ def recognise(dr, o=None, level_id="G"):
                 op["type"] = "window"
                 rep.warnings.append(f"an empty gap in an outside wall at {list(_r(r))} was read as a window; "
                                     "check it")
+        elif op["type"] == "window" and dr.glazing_from_other and not dr.layers:
+            # without layers, thin lines in an inside gap are a door leaf with no swing drawn
+            # (pocket, bypass or bifold), not glazing: houses rarely glaze inside walls
+            op["type"] = "sliding" if g.length(r) <= 2.5 else "opening"
+            op["inferred"] = True
         op["rect"] = r
         final_openings.append(op)
     # an opening must cut a wall of the model, and two openings must not cut the same spot:
@@ -624,7 +629,7 @@ def recognise(dr, o=None, level_id="G"):
         def shared(k):
             a, b = k["rect"], r
             run = (min(a[2], b[2]) - max(a[0], b[0])) if op["hz"] else (min(a[3], b[3]) - max(a[1], b[1]))
-            return run >= 0.7 * max(g.length(a), g.length(b))
+            return run >= 0.6 * max(g.length(a), g.length(b))
         twin = next((k for k in kept if k["hz"] == op["hz"] and g.overlap(across, k["rect"], 0.0)), None)
         if twin is not None and not shared(twin):
             twin = None
@@ -692,15 +697,16 @@ def recognise(dr, o=None, level_id="G"):
             box = g.bbox([rgrid.rect(i, j) for i, j in part])
             i0, i1, j0, j1 = rgrid.span(box)
             holes = {(i, j) for i in range(i0, i1) for j in range(j0, j1)} - part
-            room = {"name": name if n == 0 else f"{name} ({n + 1})", "rect": box, "use": use}
+            room = {"name": name if n == 0 else f"{name} ({n + 1})", "rect": box, "use": use, "cells": part}
             if holes:
                 room["cutouts"] = rgrid.rects_of(holes)
             for lb in lbs:
                 p = tuple(round(v, 2) for v in lb.at)
-                if rgrid.cell_at(p) in part:
+                if rgrid.cell_at(p) in part and not any(g.contains(g.expand(w, 0.05), p) for w in all_walls):
                     room["label_at"] = p
                     break
-            if "label_at" not in room and rgrid.cell_at(g.center(box)) not in part:
+            if "label_at" not in room and (rgrid.cell_at(g.center(box)) not in part or
+                                           any(g.contains(g.expand(w, 0.05), g.center(box)) for w in all_walls)):
                 biggest = max(rgrid.rects_of(part), key=g.area)
                 room["label_at"] = tuple(round(v, 2) for v in g.center(biggest))
             rooms.append(room)
@@ -708,15 +714,48 @@ def recognise(dr, o=None, level_id="G"):
         rep.warnings.append(f"{unnamed} enclosed space(s) had no name inside; they are called 'Space N' with use "
                             "'other'. Rename them and set their use")
 
+    def sides(op):
+        """The rooms on either side of an opening."""
+        r, out = op["rect"], []
+        cx, cy = g.center(r)
+        pts = ((cx, r[3] + 0.2), (cx, r[1] - 0.2)) if op["hz"] else ((r[2] + 0.2, cy), (r[0] - 0.2, cy))
+        for p in pts:
+            cell = rgrid.cell_at(p)
+            out.append(next((rm for rm in rooms if cell in rm["cells"]), None))
+        return out
+
+    inferred = sum(1 for op in final_openings if op.pop("inferred", False))
+    if inferred:
+        rep.notes.append(f"{inferred} inside gap(s) with thin lines and no swing were read as sliding doors "
+                         "(pocket, bypass or bifold) or wide openings; check them")
+    garage = 0
+    for op in final_openings:
+        if op["exterior"] and op["type"] in ("window", "opening") and g.length(op["rect"]) >= 2.1 and \
+                any(rm and rm["use"] == "garage" for rm in sides(op)):
+            op["type"] = "sliding"
+            garage += 1
+    if garage:
+        rep.notes.append(f"{garage} wide gap(s) in a garage's outside wall were read as the garage door "
+                         "(modelled as a sliding door)")
+    # a door from a porch or patio inside the outline is an outside door
+    for op in final_openings:
+        if not op["exterior"] and op["type"] in ("door", "sliding"):
+            a, b = sides(op)
+            if a and b and (a["use"] == "terrace") != (b["use"] == "terrace"):
+                op["entry"] = True
+
     # 6. entrance: just inside the widest outside door
-    ext_doors = sorted((op for op in final_openings if op["exterior"] and op["type"] in ("door", "sliding")),
-                       key=lambda op: (op["type"] != "door", -g.length(op["rect"])))
+    ext_doors = sorted((op for op in final_openings if (op["exterior"] or op.get("entry")) and
+                        op["type"] in ("door", "sliding")),
+                       key=lambda op: (not op.get("entry") and any(rm and rm["use"] == "garage" for rm in sides(op)),
+                                       op["type"] != "door", -g.length(op["rect"])))
     entrance = None
     for op in ext_doors:
         cx, cy = g.center(op["rect"])
         r = op["rect"]
         for p in ((cx, r[3] + 0.35), (cx, r[1] - 0.35)) if op["hz"] else ((r[2] + 0.35, cy), (r[0] - 0.35, cy)):
-            if rgrid.cell_at(p) in free:
+            cell = rgrid.cell_at(p)
+            if cell in free and not any(cell in rm["cells"] and rm["use"] == "terrace" for rm in rooms):
                 entrance = p
                 break
         if entrance:
